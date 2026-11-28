@@ -6,15 +6,20 @@ const router = express.Router();
 router.use(auth);
 
 const FIELDS = [
-  'dt', 'market', 'direction', 'strategy', 'strategyOther', 'timeFrame', 'timeFrameOther', 'session',
-  'entry', 'sl', 'close', 'exit', 'size', 'rr', 'pnl'
+  'dt', 'market', 'marketOther', 'direction', 'strategy', 'strategyOther', 'timeFrame', 'timeFrameOther', 'session',
+  'entry', 'sl', 'close', 'exit', 'size', 'rr', 'pnl', 'photo'
 ];
 // Only allow known fields (nobody can set `user` or `_id` themselves)
 const pick = (body = {}) => {
   const out = {};
   FIELDS.forEach((k) => { if (body[k] !== undefined) out[k] = body[k]; });
+  if (out.photo !== undefined) {
+    if (typeof out.photo !== 'string') out.photo = '';
+    out.hasPhoto = !!out.photo; // '' removes the photo
+  }
   return out;
 };
+const withoutPhoto = (doc) => { const o = doc.toObject(); delete o.photo; return o; };
 // Normal users always work on their own trades. An admin may add ?userId=... to work on someone else's.
 const owner = (req) => (req.user.role === 'admin' && req.query.userId ? req.query.userId : req.user.id);
 
@@ -26,7 +31,7 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', async (req, res, next) => {
   try {
-    res.status(201).json(await Trade.create({ ...pick(req.body), user: owner(req) }));
+    res.status(201).json(withoutPhoto(await Trade.create({ ...pick(req.body), user: owner(req) })));
   } catch (e) { next(e); }
 });
 
@@ -49,6 +54,15 @@ router.post('/bulk', async (req, res, next) => {
       skipped: list.length - docs.length,
       ids: docs.map((d, k) => ({ i: idx[k], id: d._id.toString() }))
     });
+  } catch (e) { next(e); }
+});
+
+// One trade's photo (kept out of the normal list because it is large)
+router.get('/:id/photo', async (req, res, next) => {
+  try {
+    const trade = await Trade.findOne({ _id: req.params.id, user: owner(req) }).select('+photo');
+    if (!trade) return res.status(404).json({ error: 'Trade not found' });
+    res.json({ photo: trade.photo || '' });
   } catch (e) { next(e); }
 });
 

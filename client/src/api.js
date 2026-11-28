@@ -42,6 +42,7 @@ export const api = {
   me: () => req('/auth/me'),
   list: (uid) => req('/trades' + q(uid)),
   create: (b, uid) => req('/trades' + q(uid), { method: 'POST', body: b }),
+  photo: (id, uid) => req(`/trades/${id}/photo` + q(uid)),
   update: (id, b, uid) => req(`/trades/${id}` + q(uid), { method: 'PUT', body: b }),
   remove: (id, uid) => req(`/trades/${id}` + q(uid), { method: 'DELETE' }),
   bulk: (trades, uid) => req('/trades/bulk' + q(uid), { method: 'POST', body: { trades } }),

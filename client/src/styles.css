@@ -248,3 +248,12 @@ table{min-width:1000px}
 table{font-size:13px}
 th,td{padding:9px 7px}
 .tbl-wrap .btn.small{padding:4px 8px}
+/* photo + modal */
+.photo-box{display:grid;gap:10px}
+.photo-box .thumb{max-width:100%;max-height:260px;border:1px solid var(--line);border-radius:8px;object-fit:contain;background:#fff;justify-self:start}
+.photo-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:grid;place-items:center;padding:16px}
+.modal-box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:min(96vw,900px);max-height:92vh;overflow:auto;display:grid;gap:10px}
+.modal-top{display:flex;justify-content:space-between;align-items:center}
+.modal-box img{max-width:100%;height:auto;border-radius:8px;background:#fff}
+@media print{.modal{display:none!important}}

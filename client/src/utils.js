@@ -1,10 +1,12 @@
-import { MULT, SESSIONS } from './constants.js';
+import { MARKET_LABEL, MULT, SESSIONS } from './constants.js';
 
 export const pad = (n) => String(n).padStart(2, '0');
 export const money = (v, sign = true) =>
   (v < 0 ? '-' : sign && v > 0 ? '+' : '') +
   '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const numOrNull = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+export const marketName = (t) => (t.market === 'Others' && t.marketOther ? t.marketOther : t.market);
+export const marketLabel = (t) => (t.market === 'Others' ? t.marketOther || 'Others' : MARKET_LABEL[t.market] || t.market);
 export const stratName = (t) => (t.strategy === 'Others' && t.strategyOther ? t.strategyOther : t.strategy);
 export const tfName = (t) => (t.timeFrame === 'Other' && t.timeFrameOther ? t.timeFrameOther : t.timeFrame);
 

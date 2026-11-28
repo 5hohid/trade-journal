@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import Chips from './Chips.jsx';
 import SessionClock from './SessionClock.jsx';
 import { api } from '../api.js';
-import { MARKETS, MULT, SIZE_HINT, STRATEGIES, TFS, SESSIONS, EXITS, MOODS } from '../constants.js';
+import { MARKETS, MULT, SIZE_HINT, STRATEGIES, TFS, SESSIONS, EXITS, MOODS, MAX_PHOTO_KB } from '../constants.js';
+import { compressImage, dataUrlBytes } from '../image.js';
 import { draft, prefs } from '../storage.js';
 import { calcPnl, detectSession, fromInputIST, money, nowInputIST, numOrNull, toInputIST } from '../utils.js';
 
@@ -11,7 +12,7 @@ const NO_TOUCH = { rr: false, pnl: false, exit: false, session: false };
 const blank = () => {
   const p = prefs.get();
   return {
-    dt: nowInputIST(), market: p.lastMarket || 'XAUUSD', direction: 'Buy',
+    dt: nowInputIST(), market: p.lastMarket || 'XAUUSD', marketOther: '', direction: 'Buy',
     strategy: p.lastStrategy || STRATEGIES[0], strategyOther: '',
     timeFrame: p.lastTf || '5M', timeFrameOther: '', session: '',
     entry: '', sl: '', tp: '', close: '', size: '', rr: '', pnl: '',
@@ -20,7 +21,7 @@ const blank = () => {
 };
 
 const fromTrade = (t) => ({
-  dt: toInputIST(t.dt), market: t.market, direction: t.direction,
+  dt: toInputIST(t.dt), market: t.market, marketOther: t.marketOther || '', direction: t.direction,
   strategy: t.strategy, strategyOther: t.strategyOther || '',
   timeFrame: t.timeFrame, timeFrameOther: t.timeFrameOther || '', session: t.session,
   entry: String(t.entry), sl: String(t.sl), tp: t.tp == null ? '' : String(t.tp), close: String(t.close),
@@ -35,8 +36,36 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
   const [restored] = useState(!trade && !!saved);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [photo, setPhoto] = useState(''); // data URL of the chart photo
+  const [photoDirty, setPhotoDirty] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoErr, setPhotoErr] = useState('');
 
-  // keep an unsaved draft in this browser
+  // when editing a trade that has a photo, load it
+  useEffect(() => {
+    if (!trade || !trade.hasPhoto) return undefined;
+    let alive = true;
+    api.photo(trade._id, targetUid).then((r) => { if (alive) setPhoto(r.photo || ''); }).catch(() => {});
+    return () => { alive = false; };
+  }, [trade, targetUid]);
+
+  async function pickPhoto(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    setPhotoErr(''); setPhotoBusy(true);
+    try {
+      setPhoto(await compressImage(file));
+      setPhotoDirty(true);
+    } catch (ex) {
+      setPhotoErr(ex.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+  const removePhoto = () => { setPhoto(''); setPhotoDirty(true); setPhotoErr(''); };
+
+  // keep an unsaved draft in this browser (the photo is not kept in the draft)
   useEffect(() => { if (!trade) draft.set({ f, touched }); }, [f, touched, trade]);
 
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
@@ -69,6 +98,7 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
 
   function clearForm() {
     setF(blank()); setTouched(NO_TOUCH); draft.clear(); setErr('');
+    setPhoto(''); setPhotoDirty(false); setPhotoErr('');
   }
 
   async function submit(ev) {
@@ -76,6 +106,7 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
     setErr('');
     const miss = [];
     if (!f.dt) miss.push('date & time');
+    if (f.market === 'Others' && !f.marketOther.trim()) miss.push('market name');
     if (e == null) miss.push('entry price');
     if (sl == null) miss.push('stop loss');
     if (cl == null) miss.push('close price');
@@ -84,12 +115,14 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
     if (miss.length) { setErr('Please fill: ' + miss.join(', ')); return; }
 
     const body = {
-      dt: fromInputIST(f.dt), market: f.market, direction: f.direction,
+      dt: fromInputIST(f.dt), market: f.market, marketOther: f.market === 'Others' ? f.marketOther.trim() : '',
+      direction: f.direction,
       strategy: f.strategy, strategyOther: f.strategy === 'Others' ? f.strategyOther.trim() : '',
       timeFrame: f.timeFrame, timeFrameOther: f.timeFrame === 'Other' ? f.timeFrameOther.trim() : '',
       session: sessionVal, entry: e, sl, close: cl, exit: exitVal, size: sz,
       rr: numOrNull(rrVal), pnl: pnlNum
     };
+    if (trade ? photoDirty : !!photo) body.photo = photo; // '' removes an existing photo
     const extras = { tp, mood: f.mood, plan: f.plan, notes: f.notes.trim() };
 
     setBusy(true);
@@ -97,7 +130,7 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
       const result = trade ? await api.update(trade._id, body, targetUid) : await api.create(body, targetUid);
       if (!trade) {
         prefs.patch({ lastMarket: f.market, lastStrategy: f.strategy, lastTf: f.timeFrame });
-        draft.clear(); setF(blank()); setTouched(NO_TOUCH);
+        draft.clear(); setF(blank()); setTouched(NO_TOUCH); setPhoto(''); setPhotoDirty(false);
       }
       onSaved(result, extras, !!trade);
     } catch (ex) {
@@ -129,6 +162,10 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
               <span className="lbl">Market</span>
               <Chips name="market" kind="market" options={MARKETS.map((m) => ({ value: m.k, label: m.label }))}
                 value={f.market} onChange={(v) => set('market', v)} />
+              {f.market === 'Others' && (
+                <input type="text" className="inline-other" placeholder="Name the market, e.g. EURUSD, NASDAQ" maxLength={30}
+                  value={f.marketOther} onChange={(ev) => set('marketOther', ev.target.value)} />
+              )}
             </div>
           </div>
           <div className="row">
@@ -238,6 +275,23 @@ export default function TradeForm({ trade, targetUid, onSaved, onCancel }) {
               <textarea id="f-notes" maxLength={2000} placeholder="Why did you take it? What would you change?" value={f.notes} onChange={(ev) => set('notes', ev.target.value)} />
               <div className="hint">Notes, mood, "followed my plan" and take profit are kept in this browser only.</div>
             </div>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Chart photo <span className="hint" style={{ display: 'inline', fontWeight: 400 }}>(optional, max {MAX_PHOTO_KB} KB)</span></h3>
+          <div className="photo-box">
+            {photo && <img className="thumb" src={photo} alt="Chart for this trade" />}
+            <div className="photo-row">
+              <label className="btn" style={{ cursor: 'pointer' }}>
+                {photoBusy ? 'Processing...' : photo ? 'Change photo' : 'Choose photo'}
+                <input type="file" accept="image/*" className="file-hidden" onChange={pickPhoto} disabled={photoBusy} />
+              </label>
+              {photo && <button className="btn ghost" type="button" onClick={removePhoto}>Remove photo</button>}
+              {photo && <span className="hint">{Math.round(dataUrlBytes(photo) / 1024)} KB</span>}
+            </div>
+            <div className="hint">Big pictures are shrunk automatically to fit {MAX_PHOTO_KB} KB. The photo is saved with the trade and appears in the PDF.</div>
+            {photoErr && <p className="err" role="alert">{photoErr}</p>}
           </div>
         </div>
 

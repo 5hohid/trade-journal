@@ -1,5 +1,5 @@
 module.exports = {
-  MARKETS: ['XAUUSD', 'XAGUSD', 'BTC', 'ETH', 'SOL'],
+  MARKETS: ['XAUUSD', 'XAGUSD', 'BTC', 'ETH', 'SOL', 'Others'],
   DIRECTIONS: ['Buy', 'Sell'],
   STRATEGIES: [
     'Fibonacci retracement', 'Fixed volume', 'Supply & demand', 'AMD', 'Breakouts',
@@ -17,5 +17,5 @@ module.exports = {
     'What was your first phone model?'
   ],
   // contract size: units moved per 1.00 price change for 1 lot (crypto: 1 unit)
-  MULT: { XAUUSD: 100, XAGUSD: 5000, BTC: 1, ETH: 1, SOL: 1 }
+  MULT: { XAUUSD: 100, XAGUSD: 5000, BTC: 1, ETH: 1, SOL: 1, Others: 1 }
 };

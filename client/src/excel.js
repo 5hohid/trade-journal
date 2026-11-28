@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { MARKETS, STRATEGIES, TFS, SESSIONS, EXITS, MOODS } from './constants.js';
-import { istParts, pad, summarize, stratName, tfName, fromInputIST, detectSession } from './utils.js';
+import { istParts, pad, summarize, stratName, tfName, marketName, fromInputIST, detectSession } from './utils.js';
 
 const SESSION_NAMES = SESSIONS.map((s) => s.k);
 const dtText = (d) => { const p = istParts(d); return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`; };
@@ -9,7 +9,7 @@ export function tradesToRows(list, withUser = false) {
   return list.slice().sort((a, b) => new Date(a.dt) - new Date(b.dt)).map((t) => ({
     ...(withUser ? { User: t.username } : {}),
     'Date & time (IST)': dtText(t.dt),
-    Market: t.market,
+    Market: marketName(t),
     Direction: t.direction,
     Strategy: stratName(t),
     'Time frame': tfName(t),
@@ -65,8 +65,9 @@ export function rowsToTrades(rows) {
     const direction = String(r.Direction || '').trim();
     const entry = n(r['Entry price']), sl = n(r['Stop loss']), close = n(r['Close price']);
     const size = n(r['Position size']), pnl = n(r['P&L (USD)']);
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) || !MARKETS.some((m) => m.k === market) ||
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) || !market ||
         !['Buy', 'Sell'].includes(direction) || [entry, sl, close, size, pnl].some(Number.isNaN)) { bad++; return; }
+    const known = MARKETS.some((m) => m.k === market && m.k !== 'Others');
     const strat = String(r.Strategy || '').trim();
     const tf = String(r['Time frame'] || '').trim();
     const sess = String(r.Session || '').trim();
@@ -76,7 +77,10 @@ export function rowsToTrades(rows) {
     const plan = String(r['Followed plan'] || '').trim();
     out.push({
       body: {
-        dt: fromInputIST(text), market, direction,
+        dt: fromInputIST(text),
+        market: known ? market : 'Others',
+        marketOther: known ? '' : market.slice(0, 30),
+        direction,
         strategy: STRATEGIES.includes(strat) ? strat : 'Others',
         strategyOther: STRATEGIES.includes(strat) ? '' : strat.slice(0, 60),
         timeFrame: TFS.includes(tf) ? tf : 'Other',

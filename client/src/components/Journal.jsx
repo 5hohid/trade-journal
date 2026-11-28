@@ -1,13 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
-import { MARKETS, MARKET_LABEL, SESSION_COLOR } from '../constants.js';
+import { MARKETS, SESSION_COLOR } from '../constants.js';
+import { api } from '../api.js';
 import { prefs } from '../storage.js';
 import { downloadExcel } from '../excel.js';
-import { fmtDT, money, stratName, tfName } from '../utils.js';
+import { buildReportPdf, downloadBlob } from '../pdf.js';
+import PhotoModal from './PhotoModal.jsx';
+import { fmtDT, marketLabel, marketName, money, stratName, tfName } from '../utils.js';
 
-export default function Journal({ trades, tag, onEdit, onDelete, onImport, notify }) {
+export default function Journal({ trades, tag, uid, onEdit, onDelete, onImport, notify }) {
   const saved = prefs.get().journal || {};
   const [flt, setFlt] = useState({ market: '', strategy: '', direction: '', result: '', ...saved });
   const fileRef = useRef(null);
+  const [photoOf, setPhotoOf] = useState(null); // trade whose photo is open
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const set = (k, v) => {
     const next = { ...flt, [k]: v };
@@ -15,11 +20,16 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
     prefs.patch({ journal: next });
   };
 
+  const marketOptions = useMemo(() => {
+    const std = MARKETS.filter((m) => m.k !== 'Others').map((m) => ({ value: m.k, label: m.label }));
+    const custom = [...new Set(trades.filter((t) => t.market === 'Others').map(marketName))].sort().map((n) => ({ value: n, label: n }));
+    return [...std, ...custom];
+  }, [trades]);
   const strategies = useMemo(() => [...new Set(trades.map(stratName))].sort(), [trades]);
   const list = useMemo(
     () => trades
       .filter((t) =>
-        (!flt.market || t.market === flt.market) &&
+        (!flt.market || marketName(t) === flt.market) &&
         (!flt.strategy || stratName(t) === flt.strategy) &&
         (!flt.direction || t.direction === flt.direction) &&
         (!flt.result || (flt.result === 'w' ? t.pnl > 0 : t.pnl <= 0)))
@@ -32,6 +42,27 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
     if (!trades.length) { notify('No trades to download'); return; }
     downloadExcel(trades, `trade-journal-${tag}`);
   };
+  async function downloadPdf() {
+    if (!list.length) { notify('No trades to include'); return; }
+    setPdfBusy(true);
+    notify('Preparing your PDF...');
+    try {
+      const filters = [flt.market, flt.strategy, flt.direction, flt.result === 'w' ? 'Wins' : flt.result === 'l' ? 'Losses' : '']
+        .filter(Boolean).join(', ');
+      const blob = await buildReportPdf({
+        trades: list,
+        title: 'Trade Journal Report',
+        subtitle: `${tag} - ${list.length} trades${filters ? ` - filtered: ${filters}` : ''}`,
+        getPhoto: (t) => api.photo(t._id, uid).then((r) => r.photo)
+      });
+      downloadBlob(blob, `trade-journal-${tag}.pdf`);
+      notify('PDF downloaded');
+    } catch (e) {
+      notify('Could not create the PDF: ' + e.message);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
   const pickFile = (ev) => {
     const file = ev.target.files && ev.target.files[0];
     ev.target.value = '';
@@ -45,6 +76,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn" type="button" onClick={() => fileRef.current.click()}>Restore from Excel</button>
           <input ref={fileRef} className="file-hidden" type="file" accept=".xlsx,.xls" onChange={pickFile} />
+          <button className="btn" type="button" onClick={downloadPdf} disabled={pdfBusy}>{pdfBusy ? 'Making PDF...' : 'Download PDF'}</button>
           <button className="btn gold" type="button" onClick={download}>Download Excel</button>
         </div>
       </div>
@@ -52,7 +84,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
       <div className="filters">
         <select aria-label="Filter by market" value={flt.market} onChange={(e) => set('market', e.target.value)}>
           <option value="">All markets</option>
-          {MARKETS.map((m) => <option key={m.k} value={m.k}>{m.label}</option>)}
+          {marketOptions.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
         <select aria-label="Filter by strategy" value={flt.strategy} onChange={(e) => set('strategy', e.target.value)}>
           <option value="">All strategies</option>
@@ -82,7 +114,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
               {list.map((t) => (
                 <tr key={t._id}>
                   <td>{fmtDT(t.dt)}</td>
-                  <td>{t.market}</td>
+                  <td>{marketName(t)}</td>
                   <td><span className={'badge ' + (t.direction === 'Buy' ? 'buy' : 'sell')}>{t.direction}</span></td>
                   <td>{stratName(t)}</td>
                   <td>{tfName(t)}</td>
@@ -94,6 +126,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
                   <td className={'n ' + (t.pnl >= 0 ? 'pos' : 'neg')}><b>{money(t.pnl)}</b></td>
                   <td>
                     <div className="acts" style={{ display: 'flex', gap: 6 }}>
+                      {t.hasPhoto && <button className="btn small" type="button" onClick={() => setPhotoOf(t)}>Photo</button>}
                       <button className="btn small" type="button" onClick={() => onEdit(t)}>Edit</button>
                       <button className="btn small ghost" type="button" onClick={() => onDelete(t)}>Delete</button>
                     </div>
@@ -110,7 +143,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
         {list.map((t) => (
           <div className="tcard" key={t._id}>
             <div className="top">
-              <span><span className={'badge ' + (t.direction === 'Buy' ? 'buy' : 'sell')}>{t.direction}</span> <b>{MARKET_LABEL[t.market]}</b></span>
+              <span><span className={'badge ' + (t.direction === 'Buy' ? 'buy' : 'sell')}>{t.direction}</span> <b>{marketLabel(t)}</b></span>
               <span className={'pnl ' + (t.pnl >= 0 ? 'pos' : 'neg')}>{money(t.pnl)}</span>
             </div>
             <div className="sub">{fmtDT(t.dt)} · <span className="dot" style={{ '--c': SESSION_COLOR[t.session] }} />{t.session}</div>
@@ -120,6 +153,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
             <div className="bot">
               <span />
               <div className="acts">
+                {t.hasPhoto && <button className="btn small" type="button" onClick={() => setPhotoOf(t)}>Photo</button>}
                 <button className="btn small" type="button" onClick={() => onEdit(t)}>Edit</button>
                 <button className="btn small ghost" type="button" onClick={() => onDelete(t)}>Delete</button>
               </div>
@@ -127,6 +161,7 @@ export default function Journal({ trades, tag, onEdit, onDelete, onImport, notif
           </div>
         ))}
       </div>
+      {photoOf && <PhotoModal trade={photoOf} uid={uid} onClose={() => setPhotoOf(null)} />}
     </section>
   );
 }

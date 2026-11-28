@@ -203,7 +203,7 @@ export default function App() {
           </section>
         )}
         {tab === 'journal' && (
-          <Journal trades={trades} tag={tag} notify={notify} onImport={importFile}
+          <Journal trades={trades} tag={tag} uid={viewId || undefined} notify={notify} onImport={importFile}
             onEdit={(t) => { setEditing(t); setTab('add'); }} onDelete={deleteTrade} />
         )}
         {tab === 'reports' && <Reports trades={trades} tag={tag} notify={notify} />}
