@@ -49,7 +49,7 @@ export default function Login({ onAuth }) {
   return (
     <section className="login">
       <div className="login-art">
-        <div className="brand" style={{ color: '#EAF0F5' }}><i /> Trade Journal</div>
+        <div className="brand" style={{ color: '#EAF0F5' }}><i />ALPHA TRADER 2.O</div>
         <div>
           <h1>Every trade, written down.</h1>
           <p>Log entries, exits and sessions. See which strategy actually pays.</p>
@@ -63,7 +63,7 @@ export default function Login({ onAuth }) {
       </div>
       <div className="login-form">
         <form className="login-card" onSubmit={submit}>
-          <div className="brand dark" style={{ marginBottom: 4 }}><i /> Trade Journal</div>
+          <div className="brand dark" style={{ marginBottom: 4 }}><i />ALPHA TRADER 2.O</div>
           <h2>{title}</h2>
 
           {(mode !== 'forgot' || step === 1) && (

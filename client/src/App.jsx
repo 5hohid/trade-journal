@@ -144,7 +144,7 @@ export default function App() {
   }
 
   /* ----- screens ----- */
-  if (booting) return <div className="boot"><div><div className="brand dark"><i /> Trade Journal</div><p>Opening... the free server may take up to a minute to wake up.</p></div></div>;
+  if (booting) return <div className="boot"><div><div className="brand dark"><i />ALPHA TRADER 2.O</div><p>Opening... the free server may take up to a minute to wake up.</p></div></div>;
   if (!user) return (<><Login onAuth={handleAuth} />{toast && <div className="toast" role="status">{toast}</div>}</>);
 
   const tabs = [
@@ -160,7 +160,7 @@ export default function App() {
     <div>
       <header className="top">
         <div className="top-in">
-          <div className="brand"><i /> Trade Journal</div>
+          <div className="brand"><i />ALPHA TRADER 2.O</div>
           <nav className="tabs" role="tablist">
             {tabs.map((t) => (
               <button key={t.k} role="tab" aria-selected={tab === t.k} onClick={() => go(t.k)}>{t.label}</button>
